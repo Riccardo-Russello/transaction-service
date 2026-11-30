@@ -69,8 +69,8 @@ public class TransactionService {
 
         AccountTransaction transaction = new AccountTransaction(account, request.type(), amount);
         AccountTransaction savedTransaction = accountTransactionRepository.save(transaction);
-        BigDecimal delta = request.type() == TransactionType.WITHDRAWAL ? amount.negate() : amount;
-        events.publishEvent(new TransactionPublisher.BalanceChanged(accountId, delta));
+        BigDecimal signedAmount = request.type() == TransactionType.WITHDRAWAL ? amount.negate() : amount;
+        events.publishEvent(new TransactionPublisher.BalanceChanged(accountId, signedAmount));
         return AccountTransactionResponse.from(savedTransaction, newBalance, null);
     }
 

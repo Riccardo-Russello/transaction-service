@@ -107,8 +107,8 @@ public class TransactionServiceTest {
         assertEquals(type, submitted.getType());
         assertEquals(money("25.00"), submitted.getAmount());
         verify(accountRepository, never()).save(any());
-        BigDecimal delta = type == TransactionType.WITHDRAWAL ? money("-25.00") : money("25.00");
-        verify(events).publishEvent(new TransactionPublisher.BalanceChanged(1L, delta));
+        BigDecimal signedAmount = type == TransactionType.WITHDRAWAL ? money("-25.00") : money("25.00");
+        verify(events).publishEvent(new TransactionPublisher.BalanceChanged(1L, signedAmount));
         verifyNoMoreInteractions(events);
     }
 
