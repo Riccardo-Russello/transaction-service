@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 public class TransactionConfiguration {
 
     @Bean
-    TransactionPort transactionPort(
+    public TransactionPort transactionPort(
             AccountBalancePort accounts,
             TransactionStore transactions,
             BalanceChangePublisher publisher) {

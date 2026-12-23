@@ -3,8 +3,6 @@ package it.russello.contocorrente.service;
 import it.russello.contocorrente.adapter.entity.Account;
 import it.russello.contocorrente.adapter.entity.AccountTransaction;
 import it.russello.contocorrente.adapter.entity.Person;
-import it.russello.contocorrente.adapter.messaging.SpringBalanceChangePublisher;
-import it.russello.contocorrente.adapter.messaging.SpringBalanceChangePublisher.BalanceChanged;
 import it.russello.contocorrente.adapter.persistence.JpaAccountBalanceAdapter;
 import it.russello.contocorrente.adapter.persistence.JpaTransactionStore;
 import it.russello.contocorrente.adapter.repository.AccountRepository;
@@ -27,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import it.russello.contocorrente.adapter.messaging.KafkaBalanceChangePublisher;
+import it.russello.contocorrente.adapter.messaging.KafkaBalanceChangePublisher.BalanceChange;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -61,7 +61,7 @@ public class SecuredTransactionServiceTest {
                 accountTransactionRepository
         );
 
-        var publisher = new SpringBalanceChangePublisher(events);
+        var publisher = new KafkaBalanceChangePublisher(events, mock());
 
         var useCase = new TransactionUseCase(
                 accounts,
@@ -137,7 +137,7 @@ public class SecuredTransactionServiceTest {
         assertEquals(money("25.00"), submitted.getAmount());
         verify(accountRepository, never()).save(any());
         BigDecimal signedAmount = type == TransactionType.WITHDRAWAL ? money("-25.00") : money("25.00");
-        verify(events).publishEvent(new BalanceChanged(1L, signedAmount));
+        verify(events).publishEvent(new BalanceChange(1L, signedAmount));
         verifyNoMoreInteractions(events);
     }
 
@@ -255,8 +255,8 @@ public class SecuredTransactionServiceTest {
         assertEquals(TransactionType.TRANSFER, captor.getValue().getType());
         assertEquals(money("25.00"), captor.getValue().getAmount());
         verify(accountRepository, never()).save(any());
-        verify(events).publishEvent(new BalanceChanged(1L, money("-25.00")));
-        verify(events).publishEvent(new BalanceChanged(2L, money("25.00")));
+        verify(events).publishEvent(new BalanceChange(1L, money("-25.00")));
+        verify(events).publishEvent(new BalanceChange(2L, money("25.00")));
         verifyNoMoreInteractions(events);
     }
 
