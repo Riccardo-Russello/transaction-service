@@ -12,5 +12,8 @@ public interface TransactionStore {
             TransactionCommand command
     );
 
-    List<TransactionRecord> findLastFiveByAccountId(Long accountId);
+    List<TransactionRecord> findLastNByAccountId(
+            Long accountId,
+            int limit
+    );
 }

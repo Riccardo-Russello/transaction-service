@@ -169,8 +169,9 @@ public class TransactionControllerIT {
                 accountRepository.findById(destination.getId()).orElseThrow().getBalance()));
     }
 
-    @Test
-    void getLastFiveTransactions() throws Exception {
+    @ParameterizedTest
+    @CsvSource({", 5", "2, 2", "6, 6", "10, 7"})
+    void getLastNTransactionsReturnsLatestFirst(String limit, int expectedCount) throws Exception {
         var transactions = new ArrayList<AccountTransaction>();
         for (int i = 1; i <= 6; i++) {
             transactions.add(transactionRepository.saveAndFlush(
@@ -184,12 +185,15 @@ public class TransactionControllerIT {
                 .thenComparing(AccountTransaction::getId)
                 .reversed());
         entityManager.clear();
-        var result = mockMvc.perform(
-                        get("/api/account/{id}/transaction", source.getId()).with(user(9001L)))
+        var request = get("/api/account/{id}/transaction", source.getId()).with(user(9001L));
+        if (limit != null) {
+            request.param("limit", limit);
+        }
+        var result = mockMvc.perform(request)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(5));
+                .andExpect(jsonPath("$.length()").value(expectedCount));
         verifyAccountLookup(source.getId());
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < expectedCount; i++) {
             AccountTransaction expected = transactions.get(i);
             String path = "$[" + i + "]";
             result.andExpect(jsonPath(path + ".id").value(expected.getId()))
@@ -209,14 +213,24 @@ public class TransactionControllerIT {
     }
 
     @Test
-    void getLastFiveTransactionsEmpty() throws Exception {
+    void getLastNTransactionsWithNegativeLimit() throws Exception {
+        mockMvc.perform(
+                        get("/api/account/{id}/transaction", source.getId())
+                                .param("limit", "-1")
+                                .with(user(9001L)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TRANSACTION_DATA"));
+    }
+
+    @Test
+    void getLastNTransactionsEmpty() throws Exception {
         mockMvc.perform(get("/api/account/{id}/transaction", source.getId()).with(admin(source.getPerson().getId())))
                 .andExpect(status().isOk())
                 .andExpect(content().json("[]"));
     }
 
     @Test
-    void getLastFiveTransactionsForbiddenForNonOwner() throws Exception {
+    void getLastNTransactionsForbiddenForNonOwner() throws Exception {
         mockMvc.perform(
                         get("/api/account/{id}/transaction", source.getId()).with(user(9002L)))
                 .andExpect(status().isForbidden())
@@ -230,7 +244,7 @@ public class TransactionControllerIT {
             "900001, 403, ACCESS_DENIED",
             "900002, 503, UPSTREAM_UNAVAILABLE"
     })
-    void getLastFiveTransactionsWhenAccountLookupFails(
+    void getLastNTransactionsWhenAccountLookupFails(
             long accountId, int expectedStatus, String expectedCode) throws Exception {
         mockMvc.perform(
                         get("/api/account/{id}/transaction", accountId).with(user(9001L)))

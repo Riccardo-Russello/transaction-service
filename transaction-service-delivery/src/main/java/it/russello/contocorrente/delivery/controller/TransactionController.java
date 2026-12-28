@@ -37,10 +37,14 @@ public class TransactionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @Operation(summary = "Visualizza le ultime 5 operazioni del conto")
+    @Operation(summary = "Visualizza le ultime N operazioni del conto")
     @GetMapping
-    public ResponseEntity<List<TransactionListResponse>>
-    getLastFiveTransactions(@PathVariable("id") Long accountId) {
-        return ResponseEntity.status(HttpStatus.OK).body(transactionService.getLastFiveTransactions(accountId));
+    public ResponseEntity<List<TransactionListResponse>> getLastNTransactions(
+            @PathVariable("id") Long accountId,
+            @RequestParam(name = "limit", defaultValue = "5") int limit) {
+
+        return ResponseEntity.ok(
+                transactionService.getLastNTransactions(accountId, limit)
+        );
     }
 }

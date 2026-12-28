@@ -120,8 +120,8 @@ public class TransactionControllerTest {
     }
 
     @Test
-    void getLastFiveTransactions() throws Exception {
-        when(transactionService.getLastFiveTransactions(1L))
+    void getLastNTransactionsDefaultsToFive() throws Exception {
+        when(transactionService.getLastNTransactions(1L, 5))
                 .thenReturn(List.of(new TransactionListResponse(101L, TransactionType.TRANSFER, new BigDecimal("25.00"), OCCURRED_AT, 1L, 2L),
                         new TransactionListResponse(100L, TransactionType.DEPOSIT, new BigDecimal("10.00"), OCCURRED_AT, 1L, null)));
         mockMvc.perform(get(BASE_URL))
@@ -137,16 +137,24 @@ public class TransactionControllerTest {
                 .andExpect(jsonPath("$[1].type").value("DEPOSIT"))
                 .andExpect(jsonPath("$[1].amount").value(10.00))
                 .andExpect(jsonPath("$[1].destinationAccountId").doesNotExist());
-        verify(transactionService).getLastFiveTransactions(1L);
+        verify(transactionService).getLastNTransactions(1L, 5);
     }
 
     @Test
-    void getLastFiveEmptyList() throws Exception {
-        when(transactionService.getLastFiveTransactions(1L)).thenReturn(List.of());
+    void getLastNTransactionsRejectsNonNumericLimit() throws Exception {
+        mockMvc.perform(get(BASE_URL).param("limit", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+        verifyNoInteractions(transactionService);
+    }
+
+    @Test
+    void getLastNTransactionsEmptyList() throws Exception {
+        when(transactionService.getLastNTransactions(1L, 5)).thenReturn(List.of());
         mockMvc.perform(get(BASE_URL))
                 .andExpect(status().isOk())
                 .andExpect(content().json("[]"));
-        verify(transactionService).getLastFiveTransactions(1L);
+        verify(transactionService).getLastNTransactions(1L, 5);
     }
 
     @ParameterizedTest
@@ -181,13 +189,13 @@ public class TransactionControllerTest {
 
     @Test
     void getTransactionMissingAccount() throws Exception {
-        when(transactionService.getLastFiveTransactions(1L))
+        when(transactionService.getLastNTransactions(1L, 5))
                 .thenThrow(new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Conto non trovato"));
         mockMvc.perform(get(BASE_URL))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_FOUND"))
                 .andExpect(jsonPath("$.message").value("Conto non trovato"));
-        verify(transactionService).getLastFiveTransactions(1L);
+        verify(transactionService).getLastNTransactions(1L, 5);
     }
 
     @ParameterizedTest
@@ -255,12 +263,12 @@ public class TransactionControllerTest {
 
     @Test
     void unexpectedInternalError() throws Exception {
-        when(transactionService.getLastFiveTransactions(1L))
+        when(transactionService.getLastNTransactions(1L, 5))
                 .thenThrow(new RuntimeException("Errore database"));
         mockMvc.perform(get(BASE_URL))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(jsonPath("$.message").value("Errore interno durante l'operazione"));
-        verify(transactionService).getLastFiveTransactions(1L);
+        verify(transactionService).getLastNTransactions(1L, 5);
     }
 }

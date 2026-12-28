@@ -11,7 +11,10 @@ import it.russello.contocorrente.delivery.dto.*;
 import it.russello.contocorrente.delivery.exception.ApiException;
 import it.russello.contocorrente.delivery.service.SecuredTransactionService;
 import it.russello.contocorrente.domain.entity.TransactionType;
-import it.russello.contocorrente.domain.usecase.TransactionUseCase;
+import it.russello.contocorrente.domain.usecase.CreateTransactionUseCase;
+import it.russello.contocorrente.domain.usecase.GetTransactionUseCase;
+import it.russello.contocorrente.domain.validation.TransactionValidator;
+import org.springframework.data.domain.Limit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -63,13 +66,23 @@ public class SecuredTransactionServiceTest {
 
         var publisher = new KafkaBalanceChangePublisher(events, mock());
 
-        var useCase = new TransactionUseCase(
-                accounts,
+        var validator = new TransactionValidator(accounts);
+
+        var createUseCase = new CreateTransactionUseCase(
+                validator,
                 transactions,
                 publisher
         );
 
-        transactionService = new SecuredTransactionService(useCase);
+        var getUseCase = new GetTransactionUseCase(
+                validator,
+                transactions
+        );
+
+        transactionService = new SecuredTransactionService(
+                createUseCase,
+                getUseCase
+        );
     }
 
     private static BigDecimal money(String value) {
@@ -302,16 +315,18 @@ public class SecuredTransactionServiceTest {
     }
 
     @Test
-    void getLastFiveTransactions() {
+    void getLastNTransactions() {
         Account source = account(1L, "100.00");
         Account destination = account(2L, "50.00");
         AccountTransaction deposit = persisted(new AccountTransaction(source, TransactionType.DEPOSIT, money("10.00")));
         AccountTransaction transfer = persisted(new AccountTransaction(source, destination, money("25.00")));
         ReflectionTestUtils.setField(transfer, "id", 101L);
         when(accountRepository.existsById(1L)).thenReturn(true);
-        when(accountTransactionRepository.findTop5ByAccount_IdOrDestinationAccount_IdOrderByOccurredAtDescIdDesc(1L, 1L))
+        when(accountTransactionRepository.findByAccount_IdOrDestinationAccount_IdOrderByOccurredAtDescIdDesc(
+                1L, 1L, Limit.of(5)
+        ))
                 .thenReturn(List.of(transfer, deposit));
-        List<TransactionListResponse> response = transactionService.getLastFiveTransactions(1L);
+        List<TransactionListResponse> response = transactionService.getLastNTransactions(1L, 5);
         assertEquals(List.of(new TransactionListResponse(
                                 101L, TransactionType.TRANSFER, money("25.00"),
                                 OCCURRED_AT, 1L, 2L),
@@ -319,23 +334,36 @@ public class SecuredTransactionServiceTest {
                                 100L, TransactionType.DEPOSIT, money("10.00"),
                                 OCCURRED_AT, 1L, null))
                 , response);
-        verify(accountTransactionRepository).findTop5ByAccount_IdOrDestinationAccount_IdOrderByOccurredAtDescIdDesc(1L, 1L);
+        verify(accountTransactionRepository).findByAccount_IdOrDestinationAccount_IdOrderByOccurredAtDescIdDesc(
+                1L, 1L, Limit.of(5)
+        );
     }
 
     @Test
-    void getLastFiveTransactionsEmptyList() {
+    void getLastNTransactionsEmptyList() {
         when(accountRepository.existsById(1L)).thenReturn(true);
-        when(accountTransactionRepository.findTop5ByAccount_IdOrDestinationAccount_IdOrderByOccurredAtDescIdDesc(1L, 1L))
+        when(accountTransactionRepository.findByAccount_IdOrDestinationAccount_IdOrderByOccurredAtDescIdDesc(
+                1L, 1L, Limit.of(5)
+        ))
                 .thenReturn(List.of());
-        assertTrue(transactionService.getLastFiveTransactions(1L).isEmpty());
+        assertTrue(transactionService.getLastNTransactions(1L, 5).isEmpty());
     }
 
     @Test
-    void getLastFiveTransactionsWithMissingAccount() {
+    void getLastNTransactionsWithMissingAccount() {
         when(accountRepository.existsById(1L)).thenReturn(false);
         ApiException exception = assertThrows(ApiException.class,
-                () -> transactionService.getLastFiveTransactions(1L));
+                () -> transactionService.getLastNTransactions(1L, 5));
         assertApiError(exception, HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND");
         verifyNoInteractions(accountTransactionRepository, events);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void getLastNTransactionsWithInvalidLimit(int limit) {
+        ApiException exception = assertThrows(ApiException.class,
+                () -> transactionService.getLastNTransactions(1L, limit));
+        assertApiError(exception, HttpStatus.BAD_REQUEST, "INVALID_TRANSACTION_DATA");
+        verifyNoInteractions(accountRepository, accountTransactionRepository, events);
     }
 }

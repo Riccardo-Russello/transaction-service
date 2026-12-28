@@ -5,7 +5,8 @@ import it.russello.contocorrente.delivery.exception.ApiException;
 import it.russello.contocorrente.domain.entity.TransactionType;
 import it.russello.contocorrente.domain.exception.TransactionException;
 import it.russello.contocorrente.domain.model.TransactionCommand;
-import it.russello.contocorrente.domain.port.in.TransactionPort;
+import it.russello.contocorrente.domain.port.in.CreateTransactionPort;
+import it.russello.contocorrente.domain.port.in.GetTransactionPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,7 +22,8 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class SecuredTransactionService {
 
-    private final TransactionPort transactionPort;
+    private final CreateTransactionPort createTransactionPort;
+    private final GetTransactionPort getTransactionPort;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreAuthorize("""
@@ -40,7 +42,7 @@ public class SecuredTransactionService {
         );
 
         return execute(() -> AccountTransactionResponse.from(
-                transactionPort.createTransaction(accountId, command)
+                createTransactionPort.createTransaction(accountId, command)
         ));
     }
 
@@ -61,7 +63,7 @@ public class SecuredTransactionService {
         );
 
         return execute(() -> TransferResponse.from(
-                transactionPort.createTransaction(sourceAccountId, command)
+                createTransactionPort.createTransaction(sourceAccountId, command)
         ));
     }
 
@@ -71,11 +73,12 @@ public class SecuredTransactionService {
             (hasRole('user') and \
             @accountSecurity.isOwner(#accountId, authentication))
             """)
-    public List<TransactionListResponse> getLastFiveTransactions(
-            @P("accountId") Long accountId) {
+    public List<TransactionListResponse> getLastNTransactions(
+            @P("accountId") Long accountId,
+            int limit) {
 
-        return execute(() -> transactionPort
-                .getLastFiveTransactions(accountId)
+        return execute(() -> getTransactionPort
+                .getLastNTransactions(accountId, limit)
                 .stream()
                 .map(TransactionListResponse::from)
                 .toList());

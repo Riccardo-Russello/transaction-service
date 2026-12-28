@@ -9,6 +9,7 @@ import it.russello.contocorrente.domain.model.TransactionCommand;
 import it.russello.contocorrente.domain.model.TransactionRecord;
 import it.russello.contocorrente.domain.port.out.TransactionStore;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -53,13 +54,15 @@ public class JpaTransactionStore implements TransactionStore {
     }
 
     @Override
-    public List<TransactionRecord> findLastFiveByAccountId(
-            Long accountId) {
+    public List<TransactionRecord> findLastNByAccountId(
+            Long accountId,
+            int limit) {
 
         return transactionRepository
-                .findTop5ByAccount_IdOrDestinationAccount_IdOrderByOccurredAtDescIdDesc(
+                .findByAccount_IdOrDestinationAccount_IdOrderByOccurredAtDescIdDesc(
                         accountId,
-                        accountId
+                        accountId,
+                        Limit.of(limit)
                 )
                 .stream()
                 .map(this::toRecord)
